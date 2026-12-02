@@ -3,7 +3,7 @@ import { isBase64Image } from '@documenso/lib/constants/signatures';
 
 import { Trans } from '@lingui/react/macro';
 import { KeyboardIcon, UploadCloudIcon } from 'lucide-react';
-import type { HTMLAttributes } from 'react';
+import type { CSSProperties, HTMLAttributes } from 'react';
 import { useState } from 'react';
 import { match } from 'ts-pattern';
 
@@ -13,6 +13,17 @@ import { SignaturePadDraw } from './signature-pad-draw';
 import { SignaturePadType } from './signature-pad-type';
 import { SignaturePadUpload } from './signature-pad-upload';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './signature-tabs';
+
+/**
+ * The upload frame takes the field's shape, capped in height so a tall field
+ * still fits the dialog.
+ */
+const MAX_UPLOAD_FRAME_HEIGHT = 'min(20rem, 40vh)';
+
+const getUploadFrameStyle = (frameAspectRatio: number): CSSProperties => ({
+  aspectRatio: frameAspectRatio,
+  width: `min(100%, calc(${MAX_UPLOAD_FRAME_HEIGHT} * ${frameAspectRatio}))`,
+});
 
 export type SignaturePadValue = {
   type: DocumentSignatureType;
@@ -31,6 +42,12 @@ export type SignaturePadProps = Omit<HTMLAttributes<HTMLCanvasElement>, 'onChang
   drawSignatureEnabled?: boolean;
 
   onValidityChange?: (isValid: boolean) => void;
+
+  /**
+   * Width over height of the field being signed. Shapes the upload frame and
+   * its export. Without it the upload tab keeps the default pad shape.
+   */
+  frameAspectRatio?: number;
 };
 
 export const SignaturePad = ({
@@ -41,6 +58,7 @@ export const SignaturePad = ({
   typedSignatureEnabled = true,
   uploadSignatureEnabled = true,
   drawSignatureEnabled = true,
+  frameAspectRatio,
 }: SignaturePadProps) => {
   const [imageSignature, setImageSignature] = useState(isBase64Image(value) ? value : '');
   const [drawSignature, setDrawSignature] = useState(isBase64Image(value) ? value : '');
@@ -183,11 +201,18 @@ export const SignaturePad = ({
 
       <TabsContent
         value="image"
-        className={cn('relative aspect-signature-pad rounded-md border border-border bg-muted/25', {
+        className={cn('relative rounded-md border border-border bg-muted/25', {
+          'aspect-signature-pad': !frameAspectRatio,
+          'mx-auto': frameAspectRatio,
           'bg-background': imageSignature,
         })}
+        style={frameAspectRatio ? getUploadFrameStyle(frameAspectRatio) : undefined}
       >
-        <SignaturePadUpload value={imageSignature} onChange={onImageSignatureChange} />
+        <SignaturePadUpload
+          value={imageSignature}
+          onChange={onImageSignatureChange}
+          frameAspectRatio={frameAspectRatio}
+        />
       </TabsContent>
     </Tabs>
   );

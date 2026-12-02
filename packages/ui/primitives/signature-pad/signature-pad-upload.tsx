@@ -1,6 +1,8 @@
 import { unsafe_useEffectOnce } from '@documenso/lib/client-only/hooks/use-effect-once';
 import { SIGNATURE_CANVAS_DPI } from '@documenso/lib/constants/signatures';
 import { AppError } from '@documenso/lib/errors/app-error';
+import type { ImageTransform } from '@documenso/lib/universal/stamp-fit';
+import { findInkBounds, getInkFillTransform, INK_SAMPLE_MAX_SIDE } from '@documenso/lib/universal/stamp-fit';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { motion } from 'framer-motion';
 import { UploadCloudIcon, ZoomInIcon, ZoomOutIcon } from 'lucide-react';
@@ -17,6 +19,30 @@ const MAX_ZOOM = 4;
 const ZOOM_STEP = 1.1;
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+/**
+ * The transform that makes the image's ink fill the frame, found on a copy
+ * small enough to scan quickly. The source image itself is never cropped.
+ */
+const getInkFillTransformForImage = (image: HTMLImageElement, frame: HTMLCanvasElement): ImageTransform | null => {
+  const sampleScale = Math.min(1, INK_SAMPLE_MAX_SIDE / Math.max(image.width, image.height));
+
+  const sample = document.createElement('canvas');
+  sample.width = Math.max(1, Math.round(image.width * sampleScale));
+  sample.height = Math.max(1, Math.round(image.height * sampleScale));
+
+  const ctx = sample.getContext('2d', { willReadFrequently: true });
+
+  if (!ctx) {
+    return null;
+  }
+
+  ctx.drawImage(image, 0, 0, sample.width, sample.height);
+
+  const ink = findInkBounds(ctx.getImageData(0, 0, sample.width, sample.height));
+
+  return ink ? getInkFillTransform({ image: sample, ink, frame }) : null;
+};
 
 const SignatureUploadErrorCode = {
   InvalidFileType: 'INVALID_FILE_TYPE',
@@ -74,9 +100,21 @@ export type SignaturePadUploadProps = {
   className?: string;
   value: string;
   onChange: (_signatureDataUrl: string) => void;
+
+  /**
+   * Width over height of the field the signature is for. When set, the export
+   * has this shape and an uploaded image starts zoomed so its ink fills it.
+   */
+  frameAspectRatio?: number;
 };
 
-export const SignaturePadUpload = ({ className, value, onChange, ...props }: SignaturePadUploadProps) => {
+export const SignaturePadUpload = ({
+  className,
+  value,
+  onChange,
+  frameAspectRatio,
+  ...props
+}: SignaturePadUploadProps) => {
   const { t } = useLingui();
   const { toast } = useToast();
 
@@ -84,7 +122,7 @@ export const SignaturePadUpload = ({ className, value, onChange, ...props }: Sig
   const $fileInput = useRef<HTMLInputElement>(null);
 
   const $sourceImage = useRef<HTMLImageElement | null>(null);
-  const $transform = useRef({ zoom: 1, offsetX: 0, offsetY: 0 });
+  const $transform = useRef<ImageTransform>({ zoom: 1, offsetX: 0, offsetY: 0 });
   const $drag = useRef<DragState | null>(null);
   const $pendingFrame = useRef<number | null>(null);
 
@@ -96,6 +134,7 @@ export const SignaturePadUpload = ({ className, value, onChange, ...props }: Sig
   const [hasImage, setHasImage] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [maxZoom, setMaxZoom] = useState(MAX_ZOOM);
   const [isSignatureValid, setIsSignatureValid] = useState<boolean | null>(null);
 
   /**
@@ -172,9 +211,15 @@ export const SignaturePadUpload = ({ className, value, onChange, ...props }: Sig
       return;
     }
 
-    const clampedZoom = clamp(nextZoom, MIN_ZOOM, MAX_ZOOM);
+    const { zoom: currentZoom, offsetX, offsetY } = $transform.current;
 
-    $transform.current.zoom = clampedZoom;
+    const clampedZoom = clamp(nextZoom, MIN_ZOOM, maxZoom);
+
+    // Scaling the offsets with the zoom keeps the point at the frame center in
+    // place, so an auto-fitted stamp does not slide away while zooming.
+    const zoomRatio = clampedZoom / currentZoom;
+
+    $transform.current = { zoom: clampedZoom, offsetX: offsetX * zoomRatio, offsetY: offsetY * zoomRatio };
 
     setZoom(clampedZoom);
 
@@ -304,11 +349,21 @@ export const SignaturePadUpload = ({ className, value, onChange, ...props }: Sig
       return;
     }
 
+    const initialTransform = (frameAspectRatio && $el.current && getInkFillTransformForImage(img, $el.current)) || {
+      zoom: 1,
+      offsetX: 0,
+      offsetY: 0,
+    };
+
     $sourceImage.current = img;
-    $transform.current = { zoom: 1, offsetX: 0, offsetY: 0 };
+    $transform.current = initialTransform;
 
     setHasImage(true);
-    setZoom(1);
+    setZoom(initialTransform.zoom);
+
+    // A stamp with wide margins can need more zoom than MAX_ZOOM to fill the
+    // frame, so the fill itself is always reachable.
+    setMaxZoom(Math.max(MAX_ZOOM, initialTransform.zoom));
 
     draw();
     commitChange();
@@ -317,7 +372,9 @@ export const SignaturePadUpload = ({ className, value, onChange, ...props }: Sig
   unsafe_useEffectOnce(() => {
     if ($el.current) {
       $el.current.width = $el.current.clientWidth * SIGNATURE_CANVAS_DPI;
-      $el.current.height = $el.current.clientHeight * SIGNATURE_CANVAS_DPI;
+      $el.current.height = frameAspectRatio
+        ? Math.round($el.current.width / frameAspectRatio)
+        : $el.current.clientHeight * SIGNATURE_CANVAS_DPI;
     }
 
     if ($el.current && value) {
@@ -378,7 +435,7 @@ export const SignaturePadUpload = ({ className, value, onChange, ...props }: Sig
       <input ref={$fileInput} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
 
       {hasImage && (
-        <div className="absolute top-2 right-2 flex items-center gap-2">
+        <div className="absolute top-2 right-2 flex items-center gap-2 rounded-full bg-background/80 px-1.5 py-1">
           <button
             type="button"
             title={t`Zoom out`}
@@ -395,7 +452,7 @@ export const SignaturePadUpload = ({ className, value, onChange, ...props }: Sig
           <button
             type="button"
             title={t`Zoom in`}
-            disabled={zoom >= MAX_ZOOM}
+            disabled={zoom >= maxZoom}
             className="rounded-full p-0 text-muted-foreground/60 ring-offset-background hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40"
             onClick={() => applyZoom($transform.current.zoom * ZOOM_STEP)}
           >
@@ -408,7 +465,7 @@ export const SignaturePadUpload = ({ className, value, onChange, ...props }: Sig
       )}
 
       {hasImage && (
-        <div className="absolute right-3 bottom-3 flex gap-2">
+        <div className="absolute right-3 bottom-3 flex gap-2 rounded-full bg-background/80 px-2 py-0.5">
           <button
             type="button"
             className="rounded-full p-0 text-[0.688rem] text-muted-foreground/60 ring-offset-background hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

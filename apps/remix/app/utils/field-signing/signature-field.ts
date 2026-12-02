@@ -14,6 +14,7 @@ type HandleSignatureFieldClickOptions = {
   typedSignatureEnabled?: boolean;
   uploadSignatureEnabled?: boolean;
   drawSignatureEnabled?: boolean;
+  frameAspectRatio?: number;
 };
 
 export const handleSignatureFieldClick = async (
@@ -27,6 +28,7 @@ export const handleSignatureFieldClick = async (
     typedSignatureEnabled,
     uploadSignatureEnabled,
     drawSignatureEnabled,
+    frameAspectRatio,
   } = options;
 
   if (field.type !== FieldType.SIGNATURE) {
@@ -44,6 +46,7 @@ export const handleSignatureFieldClick = async (
       typedSignatureEnabled,
       uploadSignatureEnabled,
       drawSignatureEnabled,
+      frameAspectRatio,
     });
 
     if (editedSignature === null) {
@@ -64,6 +67,7 @@ export const handleSignatureFieldClick = async (
       typedSignatureEnabled,
       uploadSignatureEnabled,
       drawSignatureEnabled,
+      frameAspectRatio,
     });
   }
 

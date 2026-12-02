@@ -15,6 +15,7 @@ export type SignFieldSignatureDialogProps = {
   typedSignatureEnabled?: boolean;
   uploadSignatureEnabled?: boolean;
   drawSignatureEnabled?: boolean;
+  frameAspectRatio?: number;
 };
 
 export const SignFieldSignatureDialog = createCallable<SignFieldSignatureDialogProps, string | null>(
@@ -26,6 +27,7 @@ export const SignFieldSignatureDialog = createCallable<SignFieldSignatureDialogP
     drawSignatureEnabled,
     initialSignature,
     allowClear,
+    frameAspectRatio,
   }) => {
     const [localSignature, setLocalSignature] = useState(initialSignature);
 
@@ -46,6 +48,7 @@ export const SignFieldSignatureDialog = createCallable<SignFieldSignatureDialogP
               typedSignatureEnabled={typedSignatureEnabled}
               uploadSignatureEnabled={uploadSignatureEnabled}
               drawSignatureEnabled={drawSignatureEnabled}
+              frameAspectRatio={frameAspectRatio}
             />
           </div>
 
