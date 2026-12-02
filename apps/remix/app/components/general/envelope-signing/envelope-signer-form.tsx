@@ -1,10 +1,12 @@
+import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/envelope-render-provider';
+import { getFieldAspectRatio } from '@documenso/lib/universal/stamp-fit';
 import { isSignatureFieldType } from '@documenso/prisma/guards/is-signature-field';
 import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
 import { RadioGroup, RadioGroupItem } from '@documenso/ui/primitives/radio-group';
 import { SignaturePadDialog } from '@documenso/ui/primitives/signature-pad/signature-pad-dialog';
 import { Plural, Trans } from '@lingui/react/macro';
-import { RecipientRole } from '@prisma/client';
+import { FieldType, RecipientRole } from '@prisma/client';
 import { useMemo } from 'react';
 
 import { useEmbedSigningContext } from '~/components/embed/embed-signing-context';
@@ -28,9 +30,38 @@ export default function EnvelopeSignerForm() {
 
   const { isNameLocked, isEmailLocked } = useEmbedSigningContext() || {};
 
+  const { envelopeItems, pageSizes } = useCurrentEnvelopeRender();
+
   const hasSignatureField = useMemo(() => {
     return recipientFields.some((field) => isSignatureFieldType(field.type));
   }, [recipientFields]);
+
+  // The saved signature fills unsigned fields without a dialog, so the upload
+  // frame takes the shape of the first signature field it will land in.
+  const signatureFrameAspectRatio = useMemo(() => {
+    const getItemOrder = (envelopeItemId: string) => envelopeItems.findIndex((item) => item.id === envelopeItemId);
+
+    const [firstSignatureField] = recipientFields
+      .filter((field) => field.type === FieldType.SIGNATURE)
+      .sort(
+        (a, b) =>
+          getItemOrder(a.envelopeItemId) - getItemOrder(b.envelopeItemId) ||
+          a.page - b.page ||
+          Number(a.positionY) - Number(b.positionY) ||
+          Number(a.positionX) - Number(b.positionX),
+      );
+
+    const page = firstSignatureField && pageSizes[firstSignatureField.envelopeItemId]?.[firstSignatureField.page - 1];
+
+    if (!page) {
+      return undefined;
+    }
+
+    return getFieldAspectRatio(
+      { width: Number(firstSignatureField.width), height: Number(firstSignatureField.height) },
+      page,
+    );
+  }, [recipientFields, envelopeItems, pageSizes]);
 
   const isSubmitting = false;
 
@@ -121,6 +152,7 @@ export default function EnvelopeSignerForm() {
               typedSignatureEnabled={envelope.documentMeta.typedSignatureEnabled}
               uploadSignatureEnabled={envelope.documentMeta.uploadSignatureEnabled}
               drawSignatureEnabled={envelope.documentMeta.drawSignatureEnabled}
+              frameAspectRatio={signatureFrameAspectRatio}
             />
           </div>
         )}

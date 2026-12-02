@@ -32,6 +32,8 @@ export type PageRenderData = {
 
 export type ImageLoadingState = 'loading' | 'loaded' | 'error';
 
+export type PageSize = { width: number; height: number };
+
 type EnvelopeRenderOverrideSettings = {
   mode?: FieldRenderMode;
   showRecipientTooltip?: boolean;
@@ -63,6 +65,13 @@ type EnvelopeRenderProviderValue = {
   signatures: EnvelopeRenderFieldSignature[];
   recipients: Pick<Recipient, 'id' | 'name' | 'email' | 'signingStatus'>[];
   getRecipientColorKey: (recipientId: number) => TRecipientColor;
+
+  /**
+   * Unscaled page sizes of each envelope item whose PDF has been loaded, keyed
+   * by envelope item ID.
+   */
+  pageSizes: Record<string, PageSize[]>;
+  setEnvelopeItemPageSizes: (envelopeItemId: string, pageSizes: PageSize[]) => void;
 
   renderError: boolean;
   setRenderError: (renderError: boolean) => void;
@@ -165,6 +174,13 @@ export const EnvelopeRenderProvider = ({
   overrideSettings,
 }: EnvelopeRenderProviderProps) => {
   const [renderError, setRenderError] = useState<boolean>(false);
+  const [pageSizes, setPageSizes] = useState<Record<string, PageSize[]>>({});
+
+  const setEnvelopeItemPageSizes = useCallback((envelopeItemId: string, itemPageSizes: PageSize[]) => {
+    setPageSizes((current) =>
+      current[envelopeItemId] === itemPageSizes ? current : { ...current, [envelopeItemId]: itemPageSizes },
+    );
+  }, []);
 
   const envelopeItems = useMemo(
     () =>
@@ -233,6 +249,8 @@ export const EnvelopeRenderProvider = ({
         signatures: signatures ?? [],
         recipients,
         getRecipientColorKey,
+        pageSizes,
+        setEnvelopeItemPageSizes,
         renderError,
         setRenderError,
         overrideSettings,

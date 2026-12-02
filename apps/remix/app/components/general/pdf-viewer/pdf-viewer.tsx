@@ -49,7 +49,7 @@ export type PDFViewerProps = {
    */
   scrollParentRef: ScrollTarget;
 
-  onDocumentLoad?: () => void;
+  onDocumentLoad?: (pages: PageMeta[]) => void;
 
   /**
    * Additional component to render next to the image, such as a Konva canvas
@@ -173,9 +173,9 @@ export default function PDFViewer({
   // Notify when document is loaded
   useEffect(() => {
     if (loadingState === 'loaded' && onDocumentLoad) {
-      onDocumentLoad();
+      onDocumentLoad(pages);
     }
-  }, [loadingState, onDocumentLoad]);
+  }, [loadingState, onDocumentLoad, pages]);
 
   const isLoading = loadingState === 'loading';
   const hasError = loadingState === 'error';

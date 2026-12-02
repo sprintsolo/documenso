@@ -4,7 +4,7 @@ import { cn } from '@documenso/ui/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@documenso/ui/primitives/alert';
 import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 
 import type { PDFViewerProps } from './pdf-viewer';
 import PDFViewerLazy from './pdf-viewer-lazy';
@@ -16,12 +16,25 @@ export type EnvelopePdfViewerProps = {
   errorMessage: { title: MessageDescriptor; description: MessageDescriptor } | null;
 } & Omit<PDFViewerProps, 'data'>;
 
-export const EnvelopePdfViewer = ({ errorMessage, className, ...props }: EnvelopePdfViewerProps) => {
+export const EnvelopePdfViewer = ({ errorMessage, className, onDocumentLoad, ...props }: EnvelopePdfViewerProps) => {
   const { t } = useLingui();
 
   const $el = useRef<HTMLDivElement>(null);
 
-  const { currentEnvelopeItem, renderError } = useCurrentEnvelopeRender();
+  const { currentEnvelopeItem, renderError, setEnvelopeItemPageSizes } = useCurrentEnvelopeRender();
+
+  const currentEnvelopeItemId = currentEnvelopeItem?.id;
+
+  const handleDocumentLoad = useCallback<NonNullable<PDFViewerProps['onDocumentLoad']>>(
+    (pages) => {
+      if (currentEnvelopeItemId) {
+        setEnvelopeItemPageSizes(currentEnvelopeItemId, pages);
+      }
+
+      onDocumentLoad?.(pages);
+    },
+    [currentEnvelopeItemId, setEnvelopeItemPageSizes, onDocumentLoad],
+  );
 
   if (renderError || !currentEnvelopeItem) {
     return (
@@ -50,6 +63,7 @@ export const EnvelopePdfViewer = ({ errorMessage, className, ...props }: Envelop
       {...props}
       className={cn('h-full w-full max-w-[800px]', className)}
       data={currentEnvelopeItem.data}
+      onDocumentLoad={handleDocumentLoad}
     />
   );
 };

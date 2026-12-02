@@ -22,6 +22,7 @@ export type SignaturePadDialogProps = Omit<HTMLAttributes<HTMLCanvasElement>, 'o
   typedSignatureEnabled?: boolean;
   uploadSignatureEnabled?: boolean;
   drawSignatureEnabled?: boolean;
+  frameAspectRatio?: number;
 };
 
 export const SignaturePadDialog = ({
@@ -35,6 +36,7 @@ export const SignaturePadDialog = ({
   uploadSignatureEnabled,
   drawSignatureEnabled,
   dialogConfirmText,
+  frameAspectRatio,
 }: SignaturePadDialogProps) => {
   const { i18n } = useLingui();
 
@@ -130,6 +132,7 @@ export const SignaturePadDialog = ({
             typedSignatureEnabled={typedSignatureEnabled}
             uploadSignatureEnabled={uploadSignatureEnabled}
             drawSignatureEnabled={drawSignatureEnabled}
+            frameAspectRatio={frameAspectRatio}
           />
 
           <DialogFooter>
