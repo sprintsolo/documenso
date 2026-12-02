@@ -254,7 +254,11 @@ export const SignaturePadDraw = ({ className, value, onChange, ...props }: Signa
       const img = new Image();
 
       img.onload = () => {
-        ctx?.drawImage(img, 0, 0, Math.min(width, img.width), Math.min(height, img.height));
+        // Shrink to fit without distorting. A pad-shaped drawing lands exactly
+        // as before, and a stamp cropped to its field keeps its shape.
+        const scale = Math.min(1, width / img.width, height / img.height);
+
+        ctx?.drawImage(img, 0, 0, img.width * scale, img.height * scale);
 
         const defaultImageData = ctx?.getImageData(0, 0, width, height) || null;
 
