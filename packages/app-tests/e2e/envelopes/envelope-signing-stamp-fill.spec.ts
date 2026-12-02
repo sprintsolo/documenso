@@ -188,8 +188,8 @@ const getDisplayedFieldRatio = async (page: Page, field: Field) => {
   return (box.width * Number(field.width)) / (box.height * Number(field.height));
 };
 
-const openSigningPage = async (page: Page, token: string) => {
-  await page.goto(`/sign/${token}`);
+const openSigningPage = async (page: Page, token: string, route: '/sign' | '/embed/sign' = '/sign') => {
+  await page.goto(`${route}/${token}`);
   await expect(signingCanvas(page)).toBeVisible();
 };
 
@@ -436,4 +436,48 @@ test('[STAMP_FILL]: reopening a signed stamp shows it undistorted in both tabs',
 
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+// Clara opens signing through the embed route, which renders the same v2 view.
+test('[STAMP_FILL]: embedded signing fits an uploaded stamp to the clicked field and the sidebar frame', async ({
+  page,
+}) => {
+  const { recipient, squareField, wideField } = await seedStampRecipient();
+
+  await openSigningPage(page, recipient.token, '/embed/sign');
+
+  const squareRatio = await getDisplayedFieldRatio(page, squareField);
+
+  await page.getByTestId('signature-pad-dialog-button').click();
+
+  const sidebarDialog = page.getByRole('dialog');
+  await uploadStamp(sidebarDialog, SQUARE_PNG);
+
+  const [canvasWidth, canvasHeight] = await sidebarDialog
+    .getByTestId('signature-pad-upload')
+    .evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height]);
+
+  expectWithin(canvasWidth / canvasHeight, squareRatio, squareRatio * 0.01, 'embedded sidebar frame ratio');
+
+  await sidebarDialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(sidebarDialog).toHaveCount(0);
+
+  await clickField(page, squareField);
+
+  const dialog = signatureDialog(page);
+  await expect(dialog).toBeVisible();
+  await uploadStamp(dialog, SQUARE_PNG);
+  await dialog.getByRole('button', { name: 'Sign', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const stored = await getStoredSignature(squareField.id);
+  const margins = measureStoredStamp(stored, SQUARE_PNG);
+
+  expectWithin(margins.ratio, squareRatio, squareRatio * 0.01, 'embedded stored signature ratio');
+  expect(Math.max(margins.left, margins.right, margins.top, margins.bottom)).toBeLessThanOrEqual(EDGE_TOLERANCE);
+
+  await clickField(page, wideField);
+
+  await expect(getStoredSignature(wideField.id)).resolves.toBe(stored);
+  await expect(signatureDialog(page)).toHaveCount(0);
 });
